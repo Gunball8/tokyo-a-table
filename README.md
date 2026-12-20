@@ -2,7 +2,7 @@
 
 Carte de 37 restaurants, cafés et bars à Tokyo, pensée pour le téléphone.
 
-- Vraie carte de Tokyo (OpenStreetMap / CARTO), épingles par catégorie.
+- Vraie carte de Tokyo (OpenStreetMap, ou Esri pour les noms en alphabet latin), épingles par catégorie.
 - Position en direct : bouton ◎, point bleu et cône de direction (boussole du téléphone).
 - « Près de moi » : liste triée du plus proche au plus loin.
 - Par adresse : distance et direction, itinéraire Google Maps, tracé piéton sur la carte, étapes d'accès (immeuble, étage, sous-sol).

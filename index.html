@@ -126,7 +126,7 @@ button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:2px sol
     <button type="button" id="loc" aria-label="Me localiser et suivre ma position" aria-pressed="false" title="Ma position">◎</button>
     <button type="button" id="zall" aria-label="Voir toutes les adresses" title="Tout voir">⤢</button>
     <button type="button" id="zbig" aria-label="Agrandir ou réduire la carte" aria-pressed="false" title="Agrandir la carte">↕</button>
-    <button type="button" id="lay" aria-label="Changer de fond de carte" title="Fond de carte">Fond</button>
+    <button type="button" id="lay" aria-label="Changer de fond de carte : noms en japonais ou en alphabet latin" title="Fond de carte">A/あ</button>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
   <div class="card" id="card" hidden></div>
@@ -253,13 +253,12 @@ const compass = b => ['nord','nord-est','est','sud-est','sud','sud-ouest','ouest
 const fmtD = m => m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',') + ' km';
 
 // ---------- Carte ----------
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 const map = L.map('map', {zoomControl:false, zoomSnap:0.5, tapTolerance:18});
 map.attributionControl.setPrefix(false);
+// Fond 1 : OpenStreetMap (noms en japonais, comme sur place). Fond 2 : Esri (noms en alphabet latin).
 const layers = [
-  L.tileLayer(dark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    {subdomains:'abcd', maxZoom:20, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'}),
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'})
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}),
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Tiles © Esri'})
 ];
 let li = 0; layers[0].addTo(map);
 const CORE = [[35.640, 139.695], [35.695, 139.790]];
@@ -427,7 +426,7 @@ function renderList() {
     '<li><b>Nom en japonais.</b> L\u2019enseigne est souvent en japonais seulement : compare avec les photos de la fiche Google Maps.</li>' +
     '<li><b>Adresse.</b> Les trois chiffres (5-14-14) désignent le quartier numéroté, le bloc et l\u2019immeuble, pas un numéro dans une rue.</li></ol>' +
     '<p class="gd">Étage et immeuble viennent de l\u2019adresse de chaque resto. Quand l\u2019adresse ne les donne pas, c\u2019est indiqué « étage à vérifier » ou « sur rue ».</p></section>' +
-    '<div class="foot"><p>Getto Tanimachi (l\u2019omelette) est à Osaka, pas à Tokyo : il n\u2019est pas sur cette carte. Ukai Toriyama est à Hachioji, à environ 40 km à l\u2019ouest.</p><p>Notes et prix : ceux du guide. Localisation des adresses : Google Maps. Fond de carte : OpenStreetMap et CARTO. Trajet piéton : OSRM (routing.openstreetmap.de). Ta position reste dans ton navigateur, elle n\u2019est envoyée qu\u2019au service de trajet quand tu traces un trajet à pied.</p></div>';
+    '<div class="foot"><p>Getto Tanimachi (l\u2019omelette) est à Osaka, pas à Tokyo : il n\u2019est pas sur cette carte. Ukai Toriyama est à Hachioji, à environ 40 km à l\u2019ouest.</p><p>Notes et prix : ceux du guide. Localisation des adresses : Google Maps. Fond de carte : OpenStreetMap, ou Esri pour les noms en alphabet latin (bouton A/あ). Trajet piéton : OSRM (routing.openstreetmap.de). Ta position reste dans ton navigateur, elle n\u2019est envoyée qu\u2019au service de trajet quand tu traces un trajet à pied.</p></div>';
   list.innerHTML = h; markList();
 }
 chips.addEventListener('click', e => {
@@ -443,7 +442,7 @@ list.addEventListener('click', e => { const r = e.target.closest('.row'); if (r)
 $('loc').onclick = locate;
 $('zall').onclick = fitAll;
 $('zbig').onclick = e => { const on = app.classList.toggle('big'); e.currentTarget.setAttribute('aria-pressed', String(on)); };
-$('lay').onclick = () => { map.removeLayer(layers[li]); li = 1 - li; layers[li].addTo(map); };
+$('lay').onclick = () => { map.removeLayer(layers[li]); li = 1 - li; layers[li].addTo(map); toast(li ? 'Fond avec noms en alphabet latin.' : 'Fond avec noms en japonais.'); };
 const JUMPS = { ginza:[[35.6640, 139.7575], [35.6765, 139.7725]], azabu:[[35.6525, 139.7285], [35.6675, 139.7465]] };
 document.querySelector('.jump').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (b) map.flyToBounds(JUMPS[b.dataset.jump], {duration:0.5}); });
 new ResizeObserver(() => map.invalidateSize()).observe(mapEl);
