@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tokyo à table">
-<title>Tokyo à table</title>
+<meta name="apple-mobile-web-app-title" content="Japon à table">
+<title>Japon à table</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -23,19 +23,24 @@
   --bg:#0E1412; --surface:#171F1C; --land:#121A17; --ink:#E8EEEB; --muted:#98A69F; --line:#2B3632;
   --c-meat:#F26B60; --c-sushi:#62A8F0; --c-oma:#E2B544; --c-jp:#B692EE; --c-other:#F285B5; --pin-ink:#10160F; color-scheme:dark } }
 *{box-sizing:border-box} html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--body);-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+body{overflow-x:hidden;background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--body);-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.app{height:100%;height:100dvh;display:grid;grid-template-rows:auto auto minmax(320px,62%) minmax(0,1fr)}
+.app{height:100%;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(320px,62%) minmax(0,1fr)}
+.app>*{min-width:0}
 .bd{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:7px;color:var(--pin-ink);font:700 13px/1 var(--body)}
 @media (max-width:859px){ .app.big{grid-template-rows:auto auto minmax(0,1fr) 0} .app.big .list{display:none} }
-@media (min-width:860px){ .app{grid-template-columns:420px 1fr;grid-template-rows:auto auto minmax(0,1fr)} .sign,.chips,.list{grid-column:1} .map{grid-column:2;grid-row:1 / 4;border-left:1px solid var(--line)} #zbig{display:none} }
+@media (min-width:860px){ .app{grid-template-columns:420px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)} .sign,.chips,.list{grid-column:1} .map{grid-column:2;grid-row:1 / 4;border-left:1px solid var(--line)} #zbig{display:none} }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 .sign{background:var(--surface);padding-top:env(safe-area-inset-top)}
 .sign-main{display:flex;align-items:baseline;gap:10px;padding:10px 16px 7px}
 .sign h1{margin:0;font:400 22px/1.1 var(--display);letter-spacing:.01em}
 .sign .jp{font:700 13px/1 var(--body);color:var(--muted);letter-spacing:.2em}
-.sign-band{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 16px;background:var(--loop);color:var(--on-loop);font:700 11px/1.5 var(--body);white-space:nowrap}
+.sign-band{display:flex;gap:2px;padding:5px 8px;background:var(--loop);overflow-x:auto;scrollbar-width:none}
+.sign-band::-webkit-scrollbar{display:none}
+.city{flex:1 0 auto;height:32px;padding:0 7px;border:0;border-radius:999px;background:none;color:var(--on-loop);font:700 12.5px/1 var(--body);white-space:nowrap}
+.city i{font-style:normal;font-weight:500;font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
+.city[aria-current="true"]{background:var(--on-loop);color:var(--loop)}
 
 .chips{display:flex;gap:8px;padding:9px 16px;overflow-x:auto;scrollbar-width:none;background:var(--bg)}
 .chips::-webkit-scrollbar{display:none}
@@ -115,13 +120,13 @@ button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:2px sol
 <body>
 <div class="app" id="app">
 <header class="sign">
-  <div class="sign-main"><h1>Tokyo à table</h1><span class="jp" lang="ja">東京</span></div>
-  <div class="sign-band"><span>◀ <span lang="ja">有楽町</span> Yurakucho</span><b id="count">37 adresses</b><span><span lang="ja">神田</span> Kanda ▶</span></div>
+  <div class="sign-main"><h1 id="ttl">Tokyo à table</h1><span class="jp" lang="ja" id="ttlj">東京</span></div>
+  <nav class="sign-band" id="cities" aria-label="Choisir la ville"></nav>
 </header>
 <nav class="chips" id="chips" aria-label="Filtrer"></nav>
 <section class="map" aria-label="Carte de Tokyo">
   <div id="map"></div>
-  <div class="jump"><button type="button" data-jump="ginza">Ginza</button><button type="button" data-jump="azabu">Azabu · Roppongi</button></div>
+  <div class="jump" id="jump"></div>
   <div class="ctl">
     <button type="button" id="loc" aria-label="Me localiser et suivre ma position" aria-pressed="false" title="Ma position">◎</button>
     <button type="button" id="zall" aria-label="Voir toutes les adresses" title="Tout voir">⤢</button>
@@ -145,6 +150,17 @@ const CATS = {
   other: {k:'他', label:'Autres'}
 };
 const ORDER = ['meat','sushi','oma','jp','other'];
+const CITIES = {
+  tokyo: {name:'Tokyo', jp:'東京', c:[35.6812, 139.7671], jumps:[['Ginza', [[35.6640, 139.7575], [35.6765, 139.7725]]], ['Azabu · Roppongi', [[35.6525, 139.7285], [35.6675, 139.7465]]]],
+    note:'Ukai Toriyama est à Hachioji, à environ 40 km à l’ouest du centre.'},
+  kyoto: {name:'Kyoto', jp:'京都', c:[35.0116, 135.7681], jumps:[['Gion', [[34.9975, 135.7725], [35.0062, 135.7830]]], ['Centre', [[34.9975, 135.7540], [35.0095, 135.7720]]], ['Arashiyama', [[35.0105, 135.6680], [35.0200, 135.6800]]]],
+    note:'« tetote ceramic », cité dans le guide, n’est pas sur la carte : ce n’est pas un restaurant et son adresse n’a pas pu être confirmée.'},
+  osaka: {name:'Osaka', jp:'大阪', c:[34.6937, 135.5023], jumps:[['Namba · Shinsaibashi', [[34.6605, 135.4950], [34.6780, 135.5080]]]],
+    note:'Getto Tanimachi figurait dans la liste Tokyo du guide, mais son adresse est à Osaka.'},
+  nara: {name:'Nara', jp:'奈良', c:[34.6851, 135.8048], jumps:[],
+    note:'Pour manger à Nara, le guide conseille aussi les abords de la place où se trouve le Starbucks : plein de bons spots.'}
+};
+const CORDER = ['tokyo','kyoto','osaka','nara'];
 
 // Notes et prix : ceux du guide. Positions : Google Maps.
 const P = [
@@ -188,7 +204,31 @@ const P = [
  {n:'American', c:'other', a:'Higashi-Ginza', p:'', t:'Café. Le big monster sandwich.', acc:{"ad": "Ginza 4-11-7", "k": "street"}, lat:35.6697806, lng:139.7687303, id:'ChIJx5ZQv-CLGGARIrWPgSf4H0E'},
  {n:'Eureka', c:'other', a:'Shimokitazawa', p:'', t:'Bistro français. Prendre la crème brûlée.', f:'Noté « Bistro Eureka » dans le guide : correspondance à vérifier.', acc:{"ad": "Kitazawa 2-28-7", "k": "street", "x": "L’adresse précise le local 102A de l’immeuble."}, lat:35.6633852, lng:139.6657088, id:'ChIJVXz_WGvzGGARvufy2L2hTrU'},
  {n:'Oyoppi Coffee', c:'other', a:'Okubo', p:'', t:'Prendre le thé avec la pomme.', acc:{"ad": "Okubo 2-31-18", "b": "DASUGO Bldg", "bj": "DASUGOビル", "fl": "2F", "k": "up"}, lat:35.7015202, lng:139.7035542, id:'ChIJIbimNUKNGGARBU-pajKxYaU'},
- {n:'Bar Centifolia', c:'other', a:'Azabu-Juban', p:'', t:'Le bar célèbre sur TikTok.', acc:{"ad": "Azabu-Juban 1-6-5", "b": "La Muse Azabujuban Bldg", "bj": "ラミューズ麻布十番ビル", "fl": "6F", "k": "up"}, lat:35.6563761, lng:139.7342453, id:'ChIJPwOcpp-LGGARY0jMDLqTRcQ'}
+ {n:'Bar Centifolia', c:'other', a:'Azabu-Juban', p:'', t:'Le bar célèbre sur TikTok.', acc:{"ad": "Azabu-Juban 1-6-5", "b": "La Muse Azabujuban Bldg", "bj": "ラミューズ麻布十番ビル", "fl": "6F", "k": "up"}, lat:35.6563761, lng:139.7342453, id:'ChIJPwOcpp-LGGARY0jMDLqTRcQ'},
+
+ // Kyoto, Osaka, Nara
+ {n:"Genkai-don", c:'sushi', a:"Nishiki", p:"", t:"Sushi bowl : gros donburi pour le déj.", acc:{"ad": "Funayacho 389, Nakagyo", "fl": "1F", "k": "rdc"}, lat:35.0053166, lng:135.7662881, id:'ChIJX8sfkfUJAWAR1aoXzQ-jdWw', v:'kyoto'},
+ {n:"Chao Chao Gyoza", c:'jp', a:"Sanjo Kiyamachi", p:"", t:"Gyoza. Deux adresses à Kyoto ; ici celle de Sanjo Kiyamachi, l’autre est à Shijo Kawaramachi.", acc:{"ad": "Ishiyacho 117, Nakagyo", "k": "street"}, lat:35.0084706, lng:135.7705683, id:'ChIJp_hFTpMIAWARV2uDmrqPBCo', v:'kyoto'},
+ {n:"Yakiniku Gosyu", c:'meat', a:"Sakyo", p:"", t:"Wagyu dans un jardin, top.", acc:{"ad": "Tanaka Monzencho 103, Sakyo", "k": "street"}, lat:35.0311807, lng:135.7805577, id:'ChIJXbzJLIYJAWAR82vI5VPh1qM', v:'kyoto'},
+ {n:"Hikiniku to Come", c:'meat', a:"Gion", p:"", t:"Hamburg steak.", acc:{"ad": "Kiyomotocho 363, Higashiyama", "k": "street"}, lat:35.0050975, lng:135.7745747, id:'ChIJY28nVm4JAWARwfSwGp7gxk0', v:'kyoto'},
+ {n:"Tempura Endo Yasaka", c:'jp', a:"Yasaka", p:"~130 €", t:"Tempura en omakase, 130 € environ.", acc:{"ad": "Komatsucho 566, Higashiyama", "k": "street"}, lat:34.9989684, lng:135.7751287, id:'ChIJ8aS_iMYIAWARYqrEHEF8IjQ', v:'kyoto'},
+ {n:"Rokujuan", c:'other', a:"Nakagyo", p:"", t:"Tea house.", acc:{"ad": "Nishirokkakucho 101, Nakagyo", "k": "street"}, lat:35.0073865, lng:135.7557847, id:'ChIJyRCiz7oJAWARZizB3TFw4xs', v:'kyoto'},
+ {n:"Ninuki", c:'other', a:"Shimogyo", p:"", t:"Egg bar : œufs et sandwichs.", acc:{"ad": "Yabushitacho 6, Shimogyo", "k": "street"}, lat:34.9985851, lng:135.7552793, id:'ChIJswPOhQkJAWARqU0t0F4X2k4', v:'kyoto'},
+ {n:"Kikunoi Honten", c:'jp', a:"Higashiyama", p:"", t:"Kaiseki étoilé Michelin.", acc:{"ad": "Shimokawaracho 459, Higashiyama", "k": "street"}, lat:35.0014754, lng:135.7820562, id:'ChIJVVXF5doIAWARUetIixOU-sw', v:'kyoto'},
+ {n:"Kodaiji Jugyuan", c:'jp', a:"Higashiyama", p:"€€€€", t:"Kaiseki haut de gamme.", acc:{"ad": "Kodaiji Masuyacho 353, Higashiyama", "k": "street"}, lat:34.9985782, lng:135.7814815, id:'ChIJne5iP9AIAWARVK5mP9NcAoU', v:'kyoto'},
+ {n:"Shigetsu", c:'jp', a:"Arashiyama", p:"€–€€", t:"Un des meilleurs spots pour déjeuner à Kyoto. Réservation obligatoire à l’avance. Le temple est juste à côté, la forêt de bambous aussi.", acc:{"ad": "Saga Tenryuji Susukinobabacho 68, Ukyo", "k": "street", "x": "Le restaurant est dans l’enceinte du temple Tenryu-ji."}, lat:35.0152053, lng:135.6735833, id:'ChIJxWDbqAGqAWARVFKptreTKe8', v:'kyoto'},
+ {n:"Wabiya Korekido", c:'jp', a:"Gion", p:"", t:"Très bon yakitori omakase.", acc:{"ad": "Gionmachi Minamigawa, Higashiyama", "k": "street", "x": "L’adresse le situe côté nord du Gion Kobu Kaburenjo (祇園甲部歌舞練場), le théâtre de Gion."}, lat:35.0019087, lng:135.7747521, id:'ChIJiyIsQMEIAWARNSMNLjDuTtE', v:'kyoto'},
+ {n:"Niku no Takumi Miyoshi", c:'meat', a:"Gion", p:"€€€€", t:"Wagyu.", acc:{"ad": "Gionmachi Minamigawa 570-15", "k": "street"}, lat:35.002963, lng:135.7758531, id:'ChIJ10NH2MMIAWARGQ-o1Y6eHhw', v:'kyoto'},
+ {n:"enen", c:'meat', a:"Pontocho", p:"", t:"Wagyu.", f:"Deux établissements portent ce nom à Kyoto : correspondance à vérifier.", acc:{"ad": "Nabeyacho 209-13, Nakagyo", "k": "street"}, lat:35.0051649, lng:135.77104, id:'ChIJ4xhc8I0JAWARKaROLdH-GRU', v:'kyoto'},
+ {n:"Unagi Kawato", c:'jp', a:"Gion", p:"", t:"Anguille (unagi).", acc:{"ad": "Gionmachi Minamigawa 572-27", "k": "street"}, lat:35.0034777, lng:135.774852, id:'ChIJISScU8AJAWARt7l-HaxRCJs', v:'kyoto'},
+ {n:"Yakiniku Ponga", c:'meat', a:"Shinsaibashi", p:"~80 €", t:"Yakiniku, viande à 80 € environ.", acc:{"ad": "Higashi-Shinsaibashi 2-8-26", "b": "Shinsaibashi Fuku Bldg", "bj": "心斎橋フクビル", "fl": "4F", "k": "up"}, lat:34.6718244, lng:135.5025643, id:'ChIJ_Ut2_knnAGARt81kPRk96Ew', v:'osaka'},
+ {n:"Ichimizen", c:'jp', a:"Nipponbashi", p:"pas cher", t:"Tempura. Déj cheap, top.", acc:{"ad": "Nipponbashi 3-6-8", "k": "street"}, lat:34.6622873, lng:135.5058235, id:'ChIJ__8g0GnnAGARcUsd43RS80A', v:'osaka'},
+ {n:"Wagyu Idaten", c:'meat', a:"Namba", p:"€–€€", t:"Très bon spot pour manger du wagyu avec un menu abordable. Très bon bol de wagyu et riz.", f:"Le guide cite aussi « Wagyu Idaten Dotonbori » : une seule adresse trouvée, celle-ci, tout près de Dotonbori.", acc:{"ad": "Namba 1-8-20", "b": "嘉光ビル", "fl": "2F", "k": "up"}, lat:34.6677597, lng:135.5010546, id:'ChIJF9AXoBznAGARi-T-JyJ_UEQ', v:'osaka'},
+ {n:"Oribe", c:'jp', a:"Shinmachi", p:"€€", t:"Très bon teppanyaki casual, pour dîner.", acc:{"ad": "Shinmachi 1-6-18", "b": "Terrace Residence Yotsubashi", "bj": "テラスレジデンス四ツ橋", "fl": "1F", "k": "rdc"}, lat:34.6762298, lng:135.4961819, id:'ChIJnxN0xwTnAGARxqiH7iPfqNg', v:'osaka'},
+ {n:"Yakitori Matsuoka", c:'jp', a:"Tohei", p:"€€€€", t:"Très bon yakitori omakase.", acc:{"ad": "Tohei 1-4-17", "b": "Uemachidai Yoshizumi Heights", "bj": "上町台吉住ハイツ", "k": "unk", "x": "L’adresse précise le local 102 : a priori au rez-de-chaussée."}, lat:34.6700187, lng:135.5183895, id:'ChIJN4FLyKTnAGARJqmrAtIssa4', v:'osaka'},
+ {n:"Teppanyaki Ousaka", c:'meat', a:"Yodogawa", p:"€€€€", t:"Wagyu teppanyaki, très bon, avec une belle vue.", acc:{"ad": "Shinkitano 1-9-15, Yodogawa", "b": "Hotel Plaza Osaka", "bj": "ホテルプラザオーサカ", "fl": "19F", "k": "up", "x": "C’est le restaurant d’un hôtel : passe par le hall et prends l’ascenseur jusqu’au 19F."}, lat:34.7170571, lng:135.4806537, id:'ChIJtb7eqdHlAGARXwCWl-9Ogkg', v:'osaka'},
+ {n:"Getto Tanimachi", c:'other', a:"Tanimachi", p:"", t:"Omelette de dingue.", acc:{"ad": "Tokuicho 1-4-10", "k": "street"}, lat:34.68415, lng:135.514703, id:'ChIJFWlQLQDnAGARc24RpQ_Cqvs', v:'osaka'},
+ {n:"Nakatanidou", c:'other', a:"Nara centre", p:"", t:"Meilleur mochi du Japon.", acc:{"ad": "Hashimotocho 29", "k": "street"}, lat:34.681943, lng:135.8288995, id:'ChIJmzwHEog5AWARiML9vXtSFso', v:'nara'}
 ];
 
 function access(p) {
@@ -235,8 +275,8 @@ function access(p) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = $('app'), card = $('card'), list = $('list'), chips = $('chips'), toastEl = $('toast'), mapEl = $('map');
-P.forEach((p, i) => { p.i = i; p.ll = [p.lat, p.lng]; p.d = null;
-  const q = encodeURIComponent(p.n + ' Tokyo');
+P.forEach((p, i) => { p.i = i; p.ll = [p.lat, p.lng]; p.d = null; p.v = p.v || 'tokyo';
+  const q = encodeURIComponent(p.n + ' ' + CITIES[p.v].name);
   p.url = 'https://www.google.com/maps/search/?api=1&query=' + q + '&query_place_id=' + p.id;
   p.dir = 'https://www.google.com/maps/dir/?api=1&destination=' + q + '&destination_place_id=' + p.id + '&travelmode=';
   p.ax = access(p); });
@@ -275,8 +315,8 @@ map.addLayer(cluster);
 const syncZoom = () => mapEl.classList.toggle('near', map.getZoom() >= 16);
 map.on('zoomend', syncZoom);
 
-let filter = 'all', nearMode = false, selected = null, me = null, heading = null, follow = false, watchId = null, route = null, routeInfo = '', lastSort = null, tTimer = 0;
-const shown = () => P.filter(p => filter === 'all' || p.c === filter);
+let city = 'tokyo', filter = 'all', nearMode = false, selected = null, me = null, heading = null, follow = false, watchId = null, route = null, routeInfo = '', lastSort = null, tTimer = 0;
+const shown = () => P.filter(p => p.v === city && (filter === 'all' || p.c === filter));
 function refreshMarkers() { cluster.clearLayers(); cluster.addLayers(shown().map(p => p.mk)); syncZoom(); }
 function toast(msg) { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(tTimer); tTimer = setTimeout(() => { toastEl.hidden = true; }, 4500); }
 function fitAll() { const pts = shown().filter(p => !p.off).map(p => p.ll); if (pts.length) map.flyToBounds(L.latLngBounds(pts).pad(0.12), {maxZoom:16, duration:0.5}); }
@@ -296,8 +336,9 @@ function onPos(pos) {
   const first = !me; me = [pos.coords.latitude, pos.coords.longitude];
   meMk.setLatLng(me); accC.setLatLng(me).setRadius(Math.max(5, pos.coords.accuracy || 5));
   if (first) { accC.addTo(map); meMk.addTo(map); toastEl.hidden = true;
-    const inTokyo = me[0] > 35.45 && me[0] < 35.90 && me[1] > 139.20 && me[1] < 140.00;
-    if (inTokyo) map.flyTo(me, 16, {duration:0.6}); else { follow = false; syncLoc(); toast('Ta position est hors de Tokyo : la carte reste sur Tokyo.'); }
+    let near = null, nd = Infinity; for (const c of CORDER) { const d = hav(me, CITIES[c].c); if (d < nd) { nd = d; near = c; } }
+    if (nd < 45000) { if (near !== city) { setCity(near); toast('Tu es vers ' + CITIES[near].name + ' : carte basculée sur ' + CITIES[near].name + '.'); } map.setView(me, 16); }
+    else { follow = false; syncLoc(); toast('Ta position est loin des quatre villes : la carte ne bouge pas.'); }
   } else if (follow) map.panTo(me, {animate:true, duration:0.4});
   if (heading == null && pos.coords.heading != null && !isNaN(pos.coords.heading) && pos.coords.speed > 0.6) setHeading(pos.coords.heading, true);
   P.forEach(p => { p.d = hav(me, p.ll); });
@@ -396,10 +437,10 @@ L.DomEvent.disableClickPropagation(card); L.DomEvent.disableScrollPropagation(ca
 
 // ---------- Filtres, liste ----------
 function renderChips() {
-  const n = c => P.filter(p => p.c === c).length;
+  const inC = P.filter(p => p.v === city), n = c => inC.filter(p => p.c === c).length;
   chips.innerHTML = '<button type="button" class="chip" id="near" aria-pressed="' + nearMode + '"><span class="bd loc" aria-hidden="true">◎</span>Près de moi</button>' +
-    '<button type="button" class="chip" data-c="all" aria-pressed="' + (filter === 'all') + '"><span class="bd all" lang="ja" aria-hidden="true">全</span>Tout <i>' + P.length + '</i></button>' +
-    ORDER.map(c => '<button type="button" class="chip" data-c="' + c + '" aria-pressed="' + (filter === c) + '">' + badge(c) + CATS[c].label + ' <i>' + n(c) + '</i></button>').join('');
+    '<button type="button" class="chip" data-c="all" aria-pressed="' + (filter === 'all') + '"><span class="bd all" lang="ja" aria-hidden="true">全</span>Tout <i>' + inC.length + '</i></button>' +
+    ORDER.filter(n).map(c => '<button type="button" class="chip" data-c="' + c + '" aria-pressed="' + (filter === c) + '">' + badge(c) + CATS[c].label + ' <i>' + n(c) + '</i></button>').join('');
 }
 const rowHtml = (p, withCat) => '<button type="button" class="row" data-i="' + p.i + '" style="--rc:var(--c-' + p.c + ')"><span class="r1"><b>' + esc(p.n) + '</b><span class="dist" data-d="' + p.i + '">' + (p.d == null ? '' : fmtD(p.d)) + '</span></span>' +
   '<span class="rm">' + (withCat ? CATS[p.c].label + ' · ' : '') + esc(p.a) + (p.p ? ' · ' + esc(p.p) : '') + ' · ' + esc(p.ax.tag) + '</span>' +
@@ -414,7 +455,7 @@ function renderList() {
   } else {
     for (const c of ORDER) {
       if (filter !== 'all' && filter !== c) continue;
-      const rows = P.filter(p => p.c === c);
+      const rows = P.filter(p => p.v === city && p.c === c); if (!rows.length) continue;
       h += '<section class="grp"><h2>' + badge(c) + CATS[c].label + ' <i>' + rows.length + '</i></h2>' + (CATS[c].desc ? '<p class="gd">' + CATS[c].desc + '</p>' : '') + '<div class="rows">' + rows.map(p => rowHtml(p, false)).join('') + '</div></section>';
     }
   }
@@ -426,7 +467,7 @@ function renderList() {
     '<li><b>Nom en japonais.</b> L\u2019enseigne est souvent en japonais seulement : compare avec les photos de la fiche Google Maps.</li>' +
     '<li><b>Adresse.</b> Les trois chiffres (5-14-14) désignent le quartier numéroté, le bloc et l\u2019immeuble, pas un numéro dans une rue.</li></ol>' +
     '<p class="gd">Étage et immeuble viennent de l\u2019adresse de chaque resto. Quand l\u2019adresse ne les donne pas, c\u2019est indiqué « étage à vérifier » ou « sur rue ».</p></section>' +
-    '<div class="foot"><p>Getto Tanimachi (l\u2019omelette) est à Osaka, pas à Tokyo : il n\u2019est pas sur cette carte. Ukai Toriyama est à Hachioji, à environ 40 km à l\u2019ouest.</p><p>Notes et prix : ceux du guide. Localisation des adresses : Google Maps. Fond de carte : OpenStreetMap, ou Esri pour les noms en alphabet latin (bouton A/あ). Trajet piéton : OSRM (routing.openstreetmap.de). Ta position reste dans ton navigateur, elle n\u2019est envoyée qu\u2019au service de trajet quand tu traces un trajet à pied.</p></div>';
+    '<div class="foot"><p>' + esc(CITIES[city].note) + '</p><p>Notes et prix : ceux du guide. Localisation des adresses : Google Maps. Fond de carte : OpenStreetMap, ou Esri pour les noms en alphabet latin (bouton A/あ). Trajet piéton : OSRM (routing.openstreetmap.de). Ta position reste dans ton navigateur, elle n\u2019est envoyée qu\u2019au service de trajet quand tu traces un trajet à pied.</p></div>';
   list.innerHTML = h; markList();
 }
 chips.addEventListener('click', e => {
@@ -443,12 +484,26 @@ $('loc').onclick = locate;
 $('zall').onclick = fitAll;
 $('zbig').onclick = e => { const on = app.classList.toggle('big'); e.currentTarget.setAttribute('aria-pressed', String(on)); };
 $('lay').onclick = () => { map.removeLayer(layers[li]); li = 1 - li; layers[li].addTo(map); toast(li ? 'Fond avec noms en alphabet latin.' : 'Fond avec noms en japonais.'); };
-const JUMPS = { ginza:[[35.6640, 139.7575], [35.6765, 139.7725]], azabu:[[35.6525, 139.7285], [35.6675, 139.7465]] };
-document.querySelector('.jump').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (b) map.flyToBounds(JUMPS[b.dataset.jump], {duration:0.5}); });
+function renderCities() {
+  $('cities').innerHTML = CORDER.map(c => '<button type="button" class="city" data-v="' + c + '"' + (c === city ? ' aria-current="true"' : '') + '><span lang="ja">' + CITIES[c].jp + '</span> ' + CITIES[c].name + ' <i>' + P.filter(p => p.v === c).length + '</i></button>').join('');
+  const cur = $('cities').querySelector('[aria-current]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({block:'nearest', inline:'nearest'});
+  $('ttl').textContent = CITIES[city].name + ' à table'; $('ttlj').textContent = CITIES[city].jp;
+  $('jump').innerHTML = CITIES[city].jumps.map((j, i) => '<button type="button" data-jump="' + i + '">' + j[0] + '</button>').join('');
+}
+function setCity(c) {
+  if (selected) deselect();
+  city = c; filter = 'all'; try { localStorage.setItem('city', c); } catch (_) {}
+  renderCities(); renderChips(); renderList(); refreshMarkers(); list.scrollTop = 0;
+  const pts = shown().filter(p => !p.off).map(p => p.ll);
+  const b = (c === 'tokyo' && map.getSize().x < 520) ? L.latLngBounds(CORE) : L.latLngBounds(pts).pad(0.15);
+  map.fitBounds(b, {maxZoom:16, animate:false});
+}
+$('cities').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== city) { follow = false; syncLoc(); setCity(b.dataset.v); } });
+$('jump').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (b) map.flyToBounds(CITIES[city].jumps[+b.dataset.jump][1], {duration:0.5}); });
 new ResizeObserver(() => map.invalidateSize()).observe(mapEl);
 
-$('count').textContent = P.length + ' adresses';
-renderChips(); renderList(); refreshMarkers();
+let saved = null; try { saved = localStorage.getItem('city'); } catch (_) {}
+setCity(CITIES[saved] ? saved : 'tokyo');
 })();
 </script>
 </body>
