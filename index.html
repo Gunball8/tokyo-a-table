@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tokyo à table">
+<title>Tokyo à table</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/MarkerCluster.css">
+<style>
+:root{
+  --bg:#EDF0EE; --surface:#FFFFFF; --land:#F7F8F6; --ink:#13201B; --muted:#5B6862; --line:#D3DAD6;
+  --loop:#8FC31F; --on-loop:#10200F; --me:#2D7FF9;
+  --c-meat:#C4372C; --c-sushi:#2069B8; --c-oma:#96690A; --c-jp:#7446B4; --c-other:#BF3F79; --pin-ink:#FFFFFF;
+  --display:"Dela Gothic One","Hiragino Sans","Yu Gothic",system-ui,sans-serif; --body:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  color-scheme:light }
+@media (prefers-color-scheme:dark){ :root{
+  --bg:#0E1412; --surface:#171F1C; --land:#121A17; --ink:#E8EEEB; --muted:#98A69F; --line:#2B3632;
+  --c-meat:#F26B60; --c-sushi:#62A8F0; --c-oma:#E2B544; --c-jp:#B692EE; --c-other:#F285B5; --pin-ink:#10160F; color-scheme:dark } }
+*{box-sizing:border-box} html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--body);-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.app{height:100%;height:100dvh;display:grid;grid-template-rows:auto auto minmax(320px,62%) minmax(0,1fr)}
+.bd{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:7px;color:var(--pin-ink);font:700 13px/1 var(--body)}
+@media (max-width:859px){ .app.big{grid-template-rows:auto auto minmax(0,1fr) 0} .app.big .list{display:none} }
+@media (min-width:860px){ .app{grid-template-columns:420px 1fr;grid-template-rows:auto auto minmax(0,1fr)} .sign,.chips,.list{grid-column:1} .map{grid-column:2;grid-row:1 / 4;border-left:1px solid var(--line)} #zbig{display:none} }
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.sign{background:var(--surface);padding-top:env(safe-area-inset-top)}
+.sign-main{display:flex;align-items:baseline;gap:10px;padding:10px 16px 7px}
+.sign h1{margin:0;font:400 22px/1.1 var(--display);letter-spacing:.01em}
+.sign .jp{font:700 13px/1 var(--body);color:var(--muted);letter-spacing:.2em}
+.sign-band{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 16px;background:var(--loop);color:var(--on-loop);font:700 11px/1.5 var(--body);white-space:nowrap}
+
+.chips{display:flex;gap:8px;padding:9px 16px;overflow-x:auto;scrollbar-width:none;background:var(--bg)}
+.chips::-webkit-scrollbar{display:none}
+.chip{display:flex;align-items:center;gap:7px;flex:none;height:36px;padding:0 12px 0 6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-weight:500;font-size:13.5px;white-space:nowrap}
+.chip i{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.chip[aria-pressed="true"] i{color:inherit;opacity:.7}
+.chip .bd.all{background:var(--muted)} .chip .bd.loc{background:var(--me);color:#fff}
+
+.map{position:relative;min-height:0;overflow:hidden;background:var(--land);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#map{position:absolute;inset:0;background:var(--land);font:inherit}
+.leaflet-container a{color:inherit}
+.leaflet-control-attribution{font-size:10px;background:color-mix(in srgb,var(--surface) 80%,transparent)!important;color:var(--muted)}
+.pin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2.5px solid #fff;color:var(--pin-ink);font:700 14px/1 var(--body);box-shadow:0 1px 5px rgb(0 0 0 / .4)}
+.pin.sel{width:40px;height:40px;font-size:18px;border:3px solid var(--ink);box-shadow:0 0 0 3px #fff,0 2px 8px rgb(0 0 0 / .45)}
+.clu{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#13201B;color:#fff;border:2.5px solid #fff;font:700 14px/1 var(--body);font-variant-numeric:tabular-nums;box-shadow:0 1px 5px rgb(0 0 0 / .4)}
+.leaflet-tooltip.nm{padding:1px 6px;border:0;border-radius:6px;background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--ink);font:700 12px/1.5 var(--body);box-shadow:0 1px 3px rgb(0 0 0 / .25)}
+.leaflet-tooltip.nm::before{display:none}
+#map:not(.near) .leaflet-tooltip.nm{display:none}
+.me{position:relative;width:60px;height:60px}
+.me b{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 1px rgb(0 0 0 / .25),0 1px 6px rgb(0 0 0 / .35)}
+.me i{position:absolute;left:50%;top:50%;width:0;height:0;margin:-30px 0 0 -15px;border-left:15px solid transparent;border-right:15px solid transparent;border-bottom:26px solid color-mix(in srgb,var(--me) 55%,transparent);transform-origin:15px 30px;transform:rotate(var(--h,0deg));display:none}
+.me.has-h i{display:block}
+.ctl{position:absolute;z-index:1000;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}
+.ctl button,.jump button{border:1px solid var(--line);background:var(--surface);box-shadow:0 1px 4px rgb(0 0 0 / .18)}
+.ctl button{width:42px;height:42px;border-radius:11px;font:700 18px/1 var(--body)}
+.ctl button[aria-pressed="true"]{background:var(--me);border-color:var(--me);color:#fff}
+.ctl #lay{font-size:11px}
+.jump{position:absolute;z-index:1000;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 72px)}
+.jump button{height:34px;padding:0 12px;border-radius:999px;font-weight:700;font-size:12.5px;white-space:nowrap}
+.toast{position:absolute;z-index:1100;left:50%;top:54px;transform:translateX(-50%);max-width:calc(100% - 90px);padding:8px 13px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:500;font-size:13px;text-align:center;box-shadow:0 3px 12px rgb(0 0 0 / .3)}
+.toast[hidden]{display:none}
+.card{position:absolute;z-index:1050;left:10px;right:10px;bottom:22px;max-width:440px;padding:13px 15px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--cc,var(--ink));border-radius:12px;box-shadow:0 6px 22px rgb(0 0 0 / .25);max-height:calc(100% - 78px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.card[hidden]{display:none}
+.card .x{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:8px;background:none;font-size:22px;line-height:1;color:var(--muted)}
+.card .ch{display:flex;gap:10px;align-items:flex-start;padding-right:32px}
+.card h2{margin:0;font:700 17px/1.25 var(--body)}
+.card .meta{margin:2px 0 0;color:var(--muted);font-size:13px}
+.card .note{margin:9px 0 0;font-size:14px}
+.card .flag{margin:7px 0 0;font-size:12.5px;font-weight:500;color:var(--c-meat)}
+.card .nav{display:flex;align-items:center;gap:9px;margin:10px 0 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--me) 12%,var(--surface));font-size:13.5px}
+.card .nav .arr{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--me);color:#fff;font:700 17px/1 var(--body);transition:transform .15s linear}
+.card .nav button{border:0;background:none;padding:0;color:var(--me);font-weight:700;text-decoration:underline}
+.card .acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.card .go{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;font-size:13.5px;text-decoration:none}
+.card .go.alt{background:none;color:var(--ink);border-color:var(--line)}
+.card .acc{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.card .acc summary{cursor:pointer;list-style:none;position:relative;padding-right:26px}
+.card .acc summary::-webkit-details-marker{display:none}
+.card .acc summary::after{content:"+";position:absolute;right:2px;top:2px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-weight:700;line-height:1}
+.card .acc[open] summary::after{content:"−"}
+.card .acc .h3{display:block;font:700 12px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.card .acc .lv{display:block;margin:6px 0 0;font-weight:700;font-size:14px}
+.card .acc ol{margin:7px 0 0;padding-left:20px;font-size:13.5px}
+.card .acc li{margin-top:5px}
+
+.list{min-height:0;overflow-y:auto;padding:4px 16px calc(28px + env(safe-area-inset-bottom));background:var(--bg);-webkit-overflow-scrolling:touch}
+.grp h2{display:flex;align-items:center;gap:9px;margin:16px 0 0;font:700 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase}
+.grp h2 i{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:0}
+.grp .gd{margin:7px 0 0;color:var(--muted);font-size:13px;max-width:60ch}
+.rows{margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.row{display:block;width:100%;padding:10px 12px;border:0;border-top:1px solid var(--line);background:none;text-align:left}
+.row:first-child{border-top:0}
+.row[aria-current="true"]{background:color-mix(in srgb,var(--rc) 13%,var(--surface));box-shadow:inset 4px 0 0 var(--rc)}
+.row .r1{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.row b{font-weight:700;font-size:15px}
+.row .dist{flex:none;color:var(--me);font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.row .rm{display:block;color:var(--muted);font-size:12.5px}
+.row .rn{display:block;margin-top:3px;font-size:13.5px}
+.row .rf{display:block;margin-top:3px;font-size:12px;font-weight:500;color:var(--c-meat)}
+.how ol{margin:10px 0 0;padding:12px 14px 12px 32px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13.5px;max-width:62ch}
+.how li+li{margin-top:7px}
+.foot{margin:18px 0 0;color:var(--muted);font-size:12.5px;max-width:62ch}
+.foot p{margin:0 0 6px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<header class="sign">
+  <div class="sign-main"><h1>Tokyo à table</h1><span class="jp" lang="ja">東京</span></div>
+  <div class="sign-band"><span>◀ <span lang="ja">有楽町</span> Yurakucho</span><b id="count">37 adresses</b><span><span lang="ja">神田</span> Kanda ▶</span></div>
+</header>
+<nav class="chips" id="chips" aria-label="Filtrer"></nav>
+<section class="map" aria-label="Carte de Tokyo">
+  <div id="map"></div>
+  <div class="jump"><button type="button" data-jump="ginza">Ginza</button><button type="button" data-jump="azabu">Azabu · Roppongi</button></div>
+  <div class="ctl">
+    <button type="button" id="loc" aria-label="Me localiser et suivre ma position" aria-pressed="false" title="Ma position">◎</button>
+    <button type="button" id="zall" aria-label="Voir toutes les adresses" title="Tout voir">⤢</button>
+    <button type="button" id="zbig" aria-label="Agrandir ou réduire la carte" aria-pressed="false" title="Agrandir la carte">↕</button>
+    <button type="button" id="lay" aria-label="Changer de fond de carte" title="Fond de carte">Fond</button>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="card" id="card" hidden></div>
+</section>
+<main class="list" id="list" aria-label="Liste des adresses"></main>
+</div>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet.markercluster.js"></script>
+<script>
+(() => {
+const CATS = {
+  meat:  {k:'肉', label:'Viande'},
+  sushi: {k:'鮨', label:'Sushi'},
+  oma:   {k:'匠', label:'Omakase', desc:'Sushi omakase, €€€€€. Tables très difficiles à obtenir : une seule expérience de ce niveau suffit dans le voyage.'},
+  jp:    {k:'和', label:'Japonais'},
+  other: {k:'他', label:'Autres'}
+};
+const ORDER = ['meat','sushi','oma','jp','other'];
+
+// Notes et prix : ceux du guide. Positions : Google Maps.
+const P = [
+ {n:'Shima', c:'meat', a:'Nihonbashi', p:'€€€', t:'Très, très bon restaurant de viande, devant le chef. Le steak sandwich.', acc:{"ad": "Nihonbashi 3-5-12", "b": "Heiwa Fudosan Nihonbashi Bldg", "bj": "平和不動産日本橋ビル", "fl": "B1", "k": "sub"}, lat:35.6790472, lng:139.7728957, id:'ChIJNb3eqeKLGGARYo0br3E36Q4'},
+ {n:'Yakiniku Jumbo', c:'meat', a:'Shirokane', p:'€', t:'Barbecue japonais. C\u2019est une chaîne, plusieurs adresses en ville ; ici celle de Shirokane.', acc:{"ad": "Shirokane 3-1-1", "b": "Daiichi Azabu Bldg", "bj": "第一麻布ビル", "fl": "1F", "k": "rdc"}, lat:35.6469895, lng:139.7314105, id:'ChIJQYuIzQmLGGARAFZdM-5e7-s'},
+ {n:'Henry\u2019s Burger', c:'meat', a:'Daikanyama', p:'€€', t:'Burger top et pas cher, parfait pour un déj rapide. Plusieurs adresses ; ici Daikanyama.', acc:{"ad": "Ebisunishi 1-36-6", "k": "street"}, lat:35.6474012, lng:139.702129, id:'ChIJ-dl-7kWLGGARs8XRqb3pGGM'},
+ {n:'Wagyumafia The Cutlet Sandwich', c:'meat', a:'Nakameguro', p:'€€€–€€€€', t:'Le sando : pain de mie et wagyu. Pour déjeuner, créneau à réserver en prépayant le menu avec la viande choisie. Les autres Wagyumafia sont plus gastronomiques et plus chers.', acc:{"ad": "Kamimeguro 1-26-1", "k": "street", "x": "L’adresse précise le local n° 108 de l’immeuble."}, lat:35.6440853, lng:139.7004345, id:'ChIJefdmkkiLGGAR0RhNwDVxI5g'},
+ {n:'Sumibiyakiniku Nakahara', c:'meat', a:'Ichigaya', p:'€€€€', t:'Meilleur wagyu omakase.', acc:{"ad": "Rokubancho 4-3", "b": "GEMS Ichigaya", "bj": "GEMS市ヶ谷", "fl": "9F", "k": "up", "x": "GEMS est un immeuble entièrement dédié aux restaurants, répartis par étage."}, lat:35.6891684, lng:139.7352474, id:'ChIJmVnECGGMGGARtOVsV8yziLo'},
+ {n:'Mon cher Ton Ton', c:'meat', a:'Roppongi', p:'€€€–€€€€', t:'Teppanyaki pour le soir, en intérieur, devant le chef.', acc:{"ad": "Roppongi 3-12-2", "fl": "B1", "k": "sub"}, lat:35.6631801, lng:139.7336958, id:'ChIJP1JYOp2LGGARkTfDJU-Vvo0'},
+ {n:'Nikuya Tanaka', c:'meat', a:'Ginza', p:'€€€€', t:'Wagyu omakase de dingue.', acc:{"ad": "Ginza 6-4-3", "b": "GICROS GINZA GEMS", "fl": "9F", "k": "up", "x": "GEMS est un immeuble entièrement dédié aux restaurants, répartis par étage."}, lat:35.67162, lng:139.7620136, id:'ChIJfzVHijiLGGARGjwUfCAQ_CQ'},
+ {n:'Yakiniku Kappo no Oto', c:'meat', a:'Azabu-Juban', p:'~280 €', t:'Steak omakase de dingue.', f:'Noté « Yakiniku Kappo Note » dans le guide : correspondance à vérifier.', acc:{"ad": "Azabu-Juban 2-9-5", "k": "street"}, lat:35.6550309, lng:139.7347165, id:'ChIJLaZ-H1CLGGARDWuOinQuVfE'},
+
+ {n:'Sushiryori Inose', c:'sushi', a:'Gotanda', p:'€€–€€€', t:'Sushi top pour le prix, très bonne qualité du poisson.', acc:{"ad": "Higashi-Gotanda 2-20-2", "b": "High Mount Gotenyama", "bj": "ハイマウント御殿山", "k": "unk"}, lat:35.6249502, lng:139.7303902, id:'ChIJiWOplveKGGARzSdDoYWea2k'},
+ {n:'Sushi Ginza Onodera', c:'sushi', a:'Ginza', p:'€€€–€€€€', t:'Chaîne haut de gamme, cinq restaurants à Tokyo : tempura, sushi, omakase, kaiten. Voir avec le concierge lequel est le plus adapté. Ici la maison mère.', acc:{"ad": "Ginza 5-14-14", "b": "Sunlit Ginza Bldg III", "bj": "サンリット銀座ビルⅢ", "fl": "B1 et 2F", "k": "multi"}, lat:35.6685747, lng:139.7669052, id:'ChIJn03jROeLGGAR06xN0PvgQiw'},
+ {n:'Onodera Toryumon', c:'sushi', a:'Ginza', p:'prix moyen', t:'Sushi top à prix moyen, par la maison Onodera.', acc:{"ad": "Ginza 5-14-17", "fl": "B1", "k": "sub"}, lat:35.6689335, lng:139.7672429, id:'ChIJ5QgKwciLGGARyHP2kNrt0Sw'},
+ {n:'Kaiten Sushi Ginza Onodera', c:'sushi', a:'Omotesando', p:'', t:'Le kaiten (tapis roulant) de la maison Onodera.', acc:{"ad": "Jingumae 5-1-6", "b": "Il Palazzino Omotesando", "bj": "イルパラッツィーノ表参道", "fl": "1F", "k": "rdc"}, lat:35.665805, lng:139.7100254, id:'ChIJyZOxItGNGGARWwp9_I4dZDA'},
+
+ {n:'Sushi Saito', c:'oma', a:'Roppongi', p:'€€€€€', t:'Un des meilleurs au monde.', acc:{"ad": "Roppongi 1-4-5", "b": "Ark Hills South Tower", "bj": "アークヒルズ サウスタワー", "fl": "1F", "k": "mall", "x": "La tour est reliée à la station Roppongi-itchome (ligne Namboku)."}, lat:35.6653768, lng:139.7395884, id:'ChIJscN5u4-LGGARIyRklEh6-e4'},
+ {n:'Sushi Ya', c:'oma', a:'Ginza', p:'€€€€€', t:'', acc:{"ad": "Ginza 6-4-16", "b": "Hanatsubaki Bldg", "fl": "2F", "k": "up"}, lat:35.6713494, lng:139.7614256, id:'ChIJAQAAAO-LGGARKzO3OXXP_mU'},
+ {n:'Sushi Arai', c:'oma', a:'Ginza', p:'€€€€€', t:'', acc:{"ad": "Ginza 8-10-2", "b": "Ruan Bldg", "bj": "ルアンビル", "fl": "B1", "k": "sub"}, lat:35.6680723, lng:139.7627141, id:'ChIJOTwf1ueLGGAR8t0EkQWReM0'},
+ {n:'Sushi Tokami', c:'oma', a:'Ginza', p:'€€€€€', t:'', acc:{"ad": "Ginza 8-2-10", "fl": "B1", "k": "sub"}, lat:35.6693413, lng:139.7596685, id:'ChIJDfiPLemLGGARR1Bdf3u3Tqw'},
+ {n:'Sushi Kiyota', c:'oma', a:'Ginza', p:'€€€€€', t:'Un peu old school.', acc:{"ad": "Ginza 6-3-15", "b": "Hase Dai-2 Bldg", "bj": "長谷第2ビル", "k": "unk"}, lat:35.671461, lng:139.760954, id:'ChIJ9Q3jFu-LGGARFrGClhWpsvY'},
+ {n:'Sukiyabashi Jiro', c:'oma', a:'Ginza', p:'€€€€€', t:'Là où Obama est allé manger.', acc:{"ad": "Ginza 4-2-15", "b": "Tsukamoto Sogyo Bldg", "bj": "塚本総業ビル", "fl": "B1", "k": "sub", "x": "Le sous-sol de l’immeuble communique avec les couloirs de la station Ginza, côté sortie C6."}, lat:35.6727404, lng:139.7639378, id:'ChIJVby9v-WLGGARZXCGPfhHpA4'},
+ {n:'Sushi Namba', c:'oma', a:'Hibiya', p:'€€€€€', t:'', acc:{"ad": "Yurakucho 1-1-2", "b": "Tokyo Midtown Hibiya", "bj": "東京ミッドタウン日比谷", "fl": "3F", "k": "mall", "x": "Le complexe est relié à la station Hibiya par le sous-sol."}, lat:35.6741796, lng:139.7593857, id:'ChIJtx8oJ-6LGGARoBA4oYv4j7c'},
+ {n:'Sugita', c:'oma', a:'Ningyocho', p:'€€€€€', t:'', acc:{"ad": "Nihonbashi-Kakigaracho 1-33-6", "b": "View Heights Nihonbashi", "bj": "ビューハイツ日本橋", "fl": "B1", "k": "sub"}, lat:35.6819299, lng:139.7849207, id:'ChIJAQBM40SJGGARE_FACL6szA0'},
+ {n:'Sushi Amamoto', c:'oma', a:'Higashi-Azabu', p:'€€€€€', t:'', acc:{"ad": "Higashi-Azabu 1-7-9", "k": "street"}, lat:35.6573096, lng:139.7434472, id:'ChIJOTTDP72LGGAR2prjXeDfT_4'},
+ {n:'Sushi Fukuzuka', c:'oma', a:'Kagurazaka', p:'~240 €', t:'Omakase à 240 € environ.', acc:{"ad": "Tsukudocho 3-5", "fl": "2F", "k": "up"}, lat:35.7028623, lng:139.7402465, id:'ChIJQzhfg1qMGGARWVFUaP0LpY0'},
+ {n:'Sushi Fujiro', c:'oma', a:'Kayabacho', p:'120 / 220 €', t:'Omakase à 120 ou 220 €.', acc:{"ad": "Nihonbashi-Kayabacho 2-9-12", "b": "Miwa Bldg", "bj": "美和ビル", "fl": "3F", "k": "up"}, lat:35.6790264, lng:139.7787687, id:'ChIJx5oS7CyJGGARQCWmXvrjBTE'},
+
+ {n:'MoonFlower Sagaya', c:'jp', a:'Ginza', p:'', t:'Salle virtuelle pour 8 personnes, une énorme expérience.', acc:{"ad": "Ginza 2-5-19", "fl": "6F", "k": "up"}, lat:35.6741406, lng:139.7669547, id:'ChIJ87ueb-SLGGARgmhAqML7UdI'},
+ {n:'Ukai Toriyama', c:'jp', a:'Hachioji, vers le mont Takao', p:'', t:'Robata dans un magnifique jardin japonais. En dehors de Tokyo, un peu loin : environ 40 km à l\u2019ouest, hors de cette carte.', off:true, acc:{"ad": "Minami-Asakawamachi 3426, Hachioji", "k": "street", "x": "Domaine avec jardin, hors de Tokyo. Demande à la réservation comment venir depuis la gare la plus proche."}, lat:35.615967, lng:139.257253, id:'ChIJTU8SjsQbGWARwKGTaBdm3lw'},
+ {n:'Tsukiji Yaki Uo Ishikawa', c:'jp', a:'Tsukiji', p:'', t:'Très bon barbecue de poisson à côté du marché de Tsukiji. Pour le déj.', acc:{"ad": "Tsukiji 4-13-5", "fl": "1F", "k": "rdc"}, lat:35.665213, lng:139.7708489, id:'ChIJ_xz1a1KLGGARUo7JUT1bFTE'},
+ {n:'Rare Tendon Ginza', c:'jp', a:'Ginza', p:'pas cher', t:'Tempura. Pas cher, top.', acc:{"ad": "Ginza 6-3-15", "b": "Showa Eating Bldg", "bj": "昭和イーティングビル", "fl": "1F", "k": "rdc"}, lat:35.6714621, lng:139.7608853, id:'ChIJcWfg_KeLGGAR3oyNuKRGML4'},
+ {n:'Tensuke', c:'jp', a:'Koenji', p:'pas cher', t:'Tempura. Déj chill, pas cher.', acc:{"ad": "Koenji-Kita 3-22-7", "b": "Plaza Koenji", "bj": "プラザ高円寺", "k": "unk"}, lat:35.7058375, lng:139.6487831, id:'ChIJXaZmo33yGGARE9okpsCbz80'},
+ {n:'Yakitori Sei', c:'jp', a:'Arakicho', p:'', t:'Yakitori.', acc:{"ad": "Arakicho 7", "k": "street"}, lat:35.6892413, lng:139.7221217, id:'ChIJy0F1EK-7JhURwrujSgOCWIE'},
+ {n:'Yuu', c:'jp', a:'Yoyogi-Uehara', p:'', t:'Kaiseki moderne, en omakase.', acc:{"ad": "Nishihara 3-22-12", "k": "street"}, lat:35.6707895, lng:139.6820579, id:'ChIJ5c784DfzGGARXoNxrdC5nSk'},
+ {n:'Kameido Gyoza', c:'jp', a:'Kameido', p:'~2 € les 5', t:'Tout petit resto, 2 € les 5 gyoza.', acc:{"ad": "Kameido 5-3-3", "k": "street"}, lat:35.6985954, lng:139.8262203, id:'ChIJtwZT_sSIGGARx_C6XZn54f0'},
+
+ {n:'Pizza Studio Tamaki', c:'other', a:'Higashi-Azabu', p:'', t:'Meilleure pizza au monde, dit le guide. Ici l\u2019adresse d\u2019origine (PST Higashi Azabu).', acc:{"ad": "Higashi-Azabu 1-24-6", "k": "street"}, lat:35.655648, lng:139.74437, id:'ChIJ3VAK8byLGGAR9myUx6TdqSU'},
+ {n:'POPO', c:'other', a:'Nishi-Nippori', p:'', t:'Sandwichs, à emporter uniquement.', acc:{"ad": "Nishi-Nippori 3-6-12", "k": "street"}, lat:35.7315753, lng:139.765414, id:'ChIJR7U2gNCNGGARzbLMp4_6-ko'},
+ {n:'American', c:'other', a:'Higashi-Ginza', p:'', t:'Café. Le big monster sandwich.', acc:{"ad": "Ginza 4-11-7", "k": "street"}, lat:35.6697806, lng:139.7687303, id:'ChIJx5ZQv-CLGGARIrWPgSf4H0E'},
+ {n:'Eureka', c:'other', a:'Shimokitazawa', p:'', t:'Bistro français. Prendre la crème brûlée.', f:'Noté « Bistro Eureka » dans le guide : correspondance à vérifier.', acc:{"ad": "Kitazawa 2-28-7", "k": "street", "x": "L’adresse précise le local 102A de l’immeuble."}, lat:35.6633852, lng:139.6657088, id:'ChIJVXz_WGvzGGARvufy2L2hTrU'},
+ {n:'Oyoppi Coffee', c:'other', a:'Okubo', p:'', t:'Prendre le thé avec la pomme.', acc:{"ad": "Okubo 2-31-18", "b": "DASUGO Bldg", "bj": "DASUGOビル", "fl": "2F", "k": "up"}, lat:35.7015202, lng:139.7035542, id:'ChIJIbimNUKNGGARBU-pajKxYaU'},
+ {n:'Bar Centifolia', c:'other', a:'Azabu-Juban', p:'', t:'Le bar célèbre sur TikTok.', acc:{"ad": "Azabu-Juban 1-6-5", "b": "La Muse Azabujuban Bldg", "bj": "ラミューズ麻布十番ビル", "fl": "6F", "k": "up"}, lat:35.6563761, lng:139.7342453, id:'ChIJPwOcpp-LGGARY0jMDLqTRcQ'}
+];
+
+function access(p) {
+  const a = p.acc, fl = a.fl || '', n = parseInt(fl, 10);
+  const bn = a.b ? a.b + (a.bj ? ' (' + a.bj + ')' : '') : '';
+  const find = bn ? 'Au point d\u2019arrivée, cherche l\u2019immeuble ' + bn + ' : son nom est écrit en façade ou au-dessus de l\u2019entrée. Adresse : ' + a.ad + '.'
+                  : 'Au point d\u2019arrivée, repère le bloc ' + a.ad + ' : le numéro figure sur les petites plaques fixées aux immeubles.';
+  const fr = n === 2 ? '1er étage' : (n - 1) + 'e étage';
+  let tag, line, s;
+  switch (a.k) {
+    case 'sub':
+      tag = fl + ' · sous-sol'; line = fl + ' (地下1階) : premier sous-sol';
+      s = [find, 'Le restaurant est au sous-sol. Cherche depuis le trottoir un escalier qui descend, souvent signalé par une petite enseigne ou un menu. Sinon entre dans le hall et prends l\u2019ascenseur, bouton ' + fl + '.', 'En bas, la porte est souvent sans vitrine : repère le nom ou le noren, le rideau de tissu accroché à l\u2019entrée.'];
+      break;
+    case 'up':
+      tag = fl + ' · en étage'; line = fl + ' (' + n + '階) : ' + fr + ' en comptant à la française';
+      s = [find, 'Regarde le panneau des étages, en façade ou à côté de l\u2019ascenseur, et cherche ' + p.n + ' à la ligne ' + fl + '.', 'Monte en ascenseur au ' + fl + '. Au Japon le 1F est le rez-de-chaussée, donc ' + fl + ' correspond au ' + fr + ' français. L\u2019ascenseur ouvre souvent directement devant le restaurant.'];
+      break;
+    case 'rdc':
+      tag = '1F · sur rue'; line = '1F (1階) : rez-de-chaussée';
+      s = [find, 'Le restaurant est au 1F, c\u2019est-à-dire au rez-de-chaussée : l\u2019entrée donne sur la rue.'];
+      break;
+    case 'mall':
+      tag = fl + ' · dans un complexe'; line = fl + ' (' + n + '階) : ' + (n === 1 ? 'rez-de-chaussée' : fr + ' en comptant à la française') + ', à l\u2019intérieur du complexe';
+      s = ['Entre dans ' + bn + '. Adresse : ' + a.ad + '.', 'Suis le plan des étages (フロアガイド) affiché près des escalators et des ascenseurs jusqu\u2019au ' + fl + '.', 'Cherche ' + p.n + ' sur le plan de l\u2019étage : le restaurant est à l\u2019intérieur, pas sur la rue.'];
+      break;
+    case 'multi':
+      tag = fl; line = 'B1 (sous-sol) et 2F (1er étage français)';
+      s = [find, 'Le restaurant occupe deux niveaux, le sous-sol et le 2F. Vérifie à la réservation à quel niveau te présenter, ou demande à l\u2019accueil du premier niveau que tu trouves.'];
+      break;
+    case 'unk':
+      tag = 'étage à vérifier'; line = 'L\u2019adresse donne l\u2019immeuble, pas l\u2019étage';
+      s = [find, 'Regarde le panneau des étages à l\u2019entrée de l\u2019immeuble pour trouver ' + p.n + '.'];
+      break;
+    default:
+      tag = 'sur rue'; line = 'Aucun étage indiqué dans l\u2019adresse : a priori une entrée sur rue';
+      s = [find, 'Regarde la photo de la devanture dans la fiche Google Maps avant d\u2019arriver : les enseignes sont souvent discrètes et en japonais.'];
+  }
+  if (a.x) s.push(a.x);
+  return {tag, line, steps:s};
+}
+
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app = $('app'), card = $('card'), list = $('list'), chips = $('chips'), toastEl = $('toast'), mapEl = $('map');
+P.forEach((p, i) => { p.i = i; p.ll = [p.lat, p.lng]; p.d = null;
+  const q = encodeURIComponent(p.n + ' Tokyo');
+  p.url = 'https://www.google.com/maps/search/?api=1&query=' + q + '&query_place_id=' + p.id;
+  p.dir = 'https://www.google.com/maps/dir/?api=1&destination=' + q + '&destination_place_id=' + p.id + '&travelmode=';
+  p.ax = access(p); });
+
+// ---------- Géométrie ----------
+const RAD = Math.PI / 180;
+function hav(a, b) { const dLat = (b[0] - a[0]) * RAD, dLng = (b[1] - a[1]) * RAD;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin(dLng / 2) ** 2;
+  return 6371000 * 2 * Math.asin(Math.sqrt(s)); }
+function bearing(a, b) { const y = Math.sin((b[1] - a[1]) * RAD) * Math.cos(b[0] * RAD);
+  const x = Math.cos(a[0] * RAD) * Math.sin(b[0] * RAD) - Math.sin(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.cos((b[1] - a[1]) * RAD);
+  return (Math.atan2(y, x) / RAD + 360) % 360; }
+const compass = b => ['nord','nord-est','est','sud-est','sud','sud-ouest','ouest','nord-ouest'][Math.round(b / 45) % 8];
+const fmtD = m => m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',') + ' km';
+
+// ---------- Carte ----------
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const map = L.map('map', {zoomControl:false, zoomSnap:0.5, tapTolerance:18});
+map.attributionControl.setPrefix(false);
+const layers = [
+  L.tileLayer(dark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    {subdomains:'abcd', maxZoom:20, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'}),
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'})
+];
+let li = 0; layers[0].addTo(map);
+const CORE = [[35.640, 139.695], [35.695, 139.790]];
+map.fitBounds(CORE);
+
+const icon = (p, sel) => L.divIcon({className:'', html:'<span class="pin' + (sel ? ' sel' : '') + '" style="background:var(--c-' + p.c + ')" lang="ja">' + CATS[p.c].k + '</span>',
+  iconSize: sel ? [40, 40] : [30, 30], iconAnchor: sel ? [20, 20] : [15, 15]});
+const cluster = L.markerClusterGroup({maxClusterRadius:40, disableClusteringAtZoom:17, showCoverageOnHover:false, spiderfyOnMaxZoom:false,
+  iconCreateFunction: c => L.divIcon({className:'', html:'<span class="clu">' + c.getChildCount() + '</span>', iconSize:[36, 36], iconAnchor:[18, 18]})});
+P.forEach(p => { p.mk = L.marker(p.ll, {icon:icon(p, false), title:p.n, alt:p.n, keyboard:true})
+  .bindTooltip(p.n, {permanent:true, direction:'right', offset:[17, 0], className:'nm'})
+  .on('click', () => select(p, 'pin')); });
+map.addLayer(cluster);
+const syncZoom = () => mapEl.classList.toggle('near', map.getZoom() >= 16);
+map.on('zoomend', syncZoom);
+
+let filter = 'all', nearMode = false, selected = null, me = null, heading = null, follow = false, watchId = null, route = null, routeInfo = '', lastSort = null, tTimer = 0;
+const shown = () => P.filter(p => filter === 'all' || p.c === filter);
+function refreshMarkers() { cluster.clearLayers(); cluster.addLayers(shown().map(p => p.mk)); syncZoom(); }
+function toast(msg) { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(tTimer); tTimer = setTimeout(() => { toastEl.hidden = true; }, 4500); }
+function fitAll() { const pts = shown().filter(p => !p.off).map(p => p.ll); if (pts.length) map.flyToBounds(L.latLngBounds(pts).pad(0.12), {maxZoom:16, duration:0.5}); }
+
+// ---------- Ma position, boussole ----------
+const meMk = L.marker([0, 0], {icon:L.divIcon({className:'', html:'<div class="me" id="me"><i></i><b></b></div>', iconSize:[60, 60], iconAnchor:[30, 30]}), interactive:false, zIndexOffset:3000, keyboard:false});
+const accC = L.circle([0, 0], {radius:1, stroke:false, fillColor:'#2D7FF9', fillOpacity:0.13, interactive:false});
+const syncLoc = () => $('loc').setAttribute('aria-pressed', String(follow));
+function locate() {
+  if (!navigator.geolocation) { toast('Ce navigateur ne donne pas accès à la position.'); return; }
+  askHeading();
+  follow = true; syncLoc();
+  if (watchId == null) { toast('Recherche de ta position…'); watchId = navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy:true, maximumAge:3000, timeout:20000}); }
+  else if (me) map.flyTo(me, Math.max(map.getZoom(), 16), {duration:0.5});
+}
+function onPos(pos) {
+  const first = !me; me = [pos.coords.latitude, pos.coords.longitude];
+  meMk.setLatLng(me); accC.setLatLng(me).setRadius(Math.max(5, pos.coords.accuracy || 5));
+  if (first) { accC.addTo(map); meMk.addTo(map); toastEl.hidden = true;
+    const inTokyo = me[0] > 35.45 && me[0] < 35.90 && me[1] > 139.20 && me[1] < 140.00;
+    if (inTokyo) map.flyTo(me, 16, {duration:0.6}); else { follow = false; syncLoc(); toast('Ta position est hors de Tokyo : la carte reste sur Tokyo.'); }
+  } else if (follow) map.panTo(me, {animate:true, duration:0.4});
+  if (heading == null && pos.coords.heading != null && !isNaN(pos.coords.heading) && pos.coords.speed > 0.6) setHeading(pos.coords.heading, true);
+  P.forEach(p => { p.d = hav(me, p.ll); });
+  if (nearMode && (!lastSort || hav(lastSort, me) > 40)) renderList(); else updateDists();
+  updateNav();
+}
+function onPosErr(err) {
+  if (err.code === 1) { toast('Position refusée. Autorise la localisation pour ce site dans les réglages du navigateur, puis recharge la page.'); navigator.geolocation.clearWatch(watchId); watchId = null; follow = false; syncLoc(); }
+  else if (!me) toast('Position introuvable pour l\u2019instant. Réessaie à l\u2019extérieur.');
+}
+let oriOn = false, lastOri = 0;
+function askHeading() {
+  if (oriOn) return;
+  const D = window.DeviceOrientationEvent; if (!D) return;
+  const listen = () => { oriOn = true; addEventListener('deviceorientationabsolute', onOri, true); addEventListener('deviceorientation', onOri, true); };
+  if (typeof D.requestPermission === 'function') D.requestPermission().then(s => { if (s === 'granted') listen(); }).catch(() => {});
+  else listen();
+}
+function onOri(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
+  if (h == null) return;
+  const now = Date.now(); if (now - lastOri < 120) return; lastOri = now;
+  setHeading(h, false);
+}
+function setHeading(h, fromGps) {
+  heading = (h + 360) % 360;
+  const el = $('me'); if (el) { el.classList.add('has-h'); el.style.setProperty('--h', heading.toFixed(0) + 'deg'); }
+  if (!fromGps) updateNav();
+}
+map.on('dragstart', () => { if (follow) { follow = false; syncLoc(); } });
+
+// ---------- Fiche, sélection ----------
+const badge = c => '<span class="bd" style="background:var(--c-' + c + ')" lang="ja" aria-hidden="true">' + CATS[c].k + '</span>';
+function showCard(p) {
+  card.style.setProperty('--cc', 'var(--c-' + p.c + ')');
+  card.innerHTML = '<button type="button" class="x" aria-label="Fermer la fiche">×</button>' +
+    '<div class="ch">' + badge(p.c) + '<div><h2>' + esc(p.n) + '</h2><p class="meta">' + CATS[p.c].label + ' · ' + esc(p.a) + (p.p ? ' · ' + esc(p.p) : '') + '</p></div></div>' +
+    (p.t ? '<p class="note">' + esc(p.t) + '</p>' : '') + (p.f ? '<p class="flag">' + esc(p.f) + '</p>' : '') +
+    '<p class="nav" id="nav"></p>' +
+    '<div class="acts"><a class="go" href="' + p.dir + 'transit" target="_blank" rel="noopener">Itinéraire ↗</a><button type="button" class="go alt" id="rt">Tracer à pied ici</button><a class="go alt" href="' + p.url + '" target="_blank" rel="noopener">Fiche et photos ↗</a></div>' +
+    '<details class="acc"><summary><span class="h3">Accès au restaurant</span><span class="lv">' + esc(p.ax.line) + '</span></summary><ol>' + p.ax.steps.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>';
+  card.hidden = false; card.scrollTop = 0; updateNav();
+}
+function updateNav() {
+  const el = $('nav'); if (!el || !selected || card.hidden) return;
+  if (!me) { el.innerHTML = '<span><button type="button" id="navloc">Activer ma position</button> pour voir la distance et la direction.</span>'; return; }
+  const d = hav(me, selected.ll), b = bearing(me, selected.ll), rot = heading == null ? b : b - heading;
+  el.innerHTML = '<span class="arr" style="transform:rotate(' + rot.toFixed(0) + 'deg)" aria-hidden="true">↑</span><span><b>' + fmtD(d) + '</b> à vol d\u2019oiseau, vers le ' + compass(b) +
+    (heading == null ? '. Flèche orientée nord en haut.' : '. La flèche suit ta boussole.') + (routeInfo ? '<br>' + esc(routeInfo) : '') + '</span>';
+}
+function clearRoute() { if (route) { map.removeLayer(route); route = null; } routeInfo = ''; }
+async function drawRoute(p) {
+  if (!me) { locate(); toast('Active ta position, puis relance le tracé.'); return; }
+  clearRoute(); const d = hav(me, p.ll);
+  if (d > 8000) toast('C\u2019est loin à pied : le bouton Itinéraire donne le trajet en métro.');
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+    const r = await fetch('https://routing.openstreetmap.de/routed-foot/route/v1/foot/' + me[1] + ',' + me[0] + ';' + p.lng + ',' + p.lat + '?overview=full&geometries=geojson', {signal:ctl.signal});
+    clearTimeout(t); const j = await r.json(); const rt = j.routes && j.routes[0]; if (!rt) throw new Error('no route');
+    if (selected !== p) return;
+    route = L.polyline(rt.geometry.coordinates.map(c => [c[1], c[0]]), {color:'#2D7FF9', weight:6, opacity:0.9, lineCap:'round', lineJoin:'round'}).addTo(map);
+    routeInfo = 'À pied : ' + fmtD(rt.distance) + ', environ ' + Math.max(1, Math.round(rt.distance / 75)) + ' min.';
+  } catch (_) {
+    if (selected !== p) return;
+    route = L.polyline([me, p.ll], {color:'#2D7FF9', weight:4, opacity:0.9, dashArray:'6 9'}).addTo(map);
+    routeInfo = 'Tracé piéton indisponible : ligne droite affichée.';
+  }
+  follow = false; syncLoc();
+  map.flyToBounds(route.getBounds().pad(0.2), {duration:0.5, paddingBottomRight:[0, Math.round(map.getSize().y * 0.35)]});
+  updateNav();
+}
+function markList() {
+  list.querySelectorAll('.row').forEach(r => {
+    const on = selected && +r.dataset.i === selected.i;
+    if (on) { r.setAttribute('aria-current', 'true'); r.scrollIntoView({block:'nearest'}); } else r.removeAttribute('aria-current');
+  });
+}
+function select(p, from) {
+  if (selected) selected.mk.setIcon(icon(selected, false)).setZIndexOffset(0);
+  clearRoute(); selected = p; p.mk.setIcon(icon(p, true)).setZIndexOffset(1000);
+  showCard(p); markList(); follow = false; syncLoc();
+  const z = from === 'list' ? Math.max(map.getZoom(), 17) : map.getZoom();
+  const pt = map.project(p.ll, z).add([0, map.getSize().y * 0.22]);
+  map.flyTo(map.unproject(pt, z), z, {duration:0.45});
+}
+function deselect() { if (selected) selected.mk.setIcon(icon(selected, false)).setZIndexOffset(0); clearRoute(); selected = null; card.hidden = true; markList(); }
+map.on('click', () => { if (!card.hidden) deselect(); });
+card.addEventListener('click', e => {
+  if (e.target.closest('.x')) deselect();
+  else if (e.target.closest('#navloc')) locate();
+  else if (e.target.closest('#rt') && selected) drawRoute(selected);
+});
+L.DomEvent.disableClickPropagation(card); L.DomEvent.disableScrollPropagation(card);
+
+// ---------- Filtres, liste ----------
+function renderChips() {
+  const n = c => P.filter(p => p.c === c).length;
+  chips.innerHTML = '<button type="button" class="chip" id="near" aria-pressed="' + nearMode + '"><span class="bd loc" aria-hidden="true">◎</span>Près de moi</button>' +
+    '<button type="button" class="chip" data-c="all" aria-pressed="' + (filter === 'all') + '"><span class="bd all" lang="ja" aria-hidden="true">全</span>Tout <i>' + P.length + '</i></button>' +
+    ORDER.map(c => '<button type="button" class="chip" data-c="' + c + '" aria-pressed="' + (filter === c) + '">' + badge(c) + CATS[c].label + ' <i>' + n(c) + '</i></button>').join('');
+}
+const rowHtml = (p, withCat) => '<button type="button" class="row" data-i="' + p.i + '" style="--rc:var(--c-' + p.c + ')"><span class="r1"><b>' + esc(p.n) + '</b><span class="dist" data-d="' + p.i + '">' + (p.d == null ? '' : fmtD(p.d)) + '</span></span>' +
+  '<span class="rm">' + (withCat ? CATS[p.c].label + ' · ' : '') + esc(p.a) + (p.p ? ' · ' + esc(p.p) : '') + ' · ' + esc(p.ax.tag) + '</span>' +
+  (p.t ? '<span class="rn">' + esc(p.t) + '</span>' : '') + (p.f ? '<span class="rf">' + esc(p.f) + '</span>' : '') + '</button>';
+function updateDists() { list.querySelectorAll('.dist').forEach(s => { const p = P[+s.dataset.d]; s.textContent = p.d == null ? '' : fmtD(p.d); }); }
+function renderList() {
+  let h = '';
+  if (nearMode && me) {
+    lastSort = me.slice();
+    const rows = shown().slice().sort((a, b) => a.d - b.d);
+    h += '<section class="grp"><h2><span class="bd loc" style="background:var(--me);color:#fff" aria-hidden="true">◎</span>Du plus proche au plus loin <i>' + rows.length + '</i></h2><div class="rows">' + rows.map(p => rowHtml(p, true)).join('') + '</div></section>';
+  } else {
+    for (const c of ORDER) {
+      if (filter !== 'all' && filter !== c) continue;
+      const rows = P.filter(p => p.c === c);
+      h += '<section class="grp"><h2>' + badge(c) + CATS[c].label + ' <i>' + rows.length + '</i></h2>' + (CATS[c].desc ? '<p class="gd">' + CATS[c].desc + '</p>' : '') + '<div class="rows">' + rows.map(p => rowHtml(p, false)).join('') + '</div></section>';
+    }
+  }
+  h += '<section class="grp how"><h2>Trouver un resto dans un immeuble</h2><ol>' +
+    '<li><b>Ta position.</b> Touche ◎ sur la carte : le point bleu te suit, le cône indique où tu regardes. Sur iPhone, accepte les demandes de position et de mouvement.</li>' +
+    '<li><b>Itinéraire.</b> « Itinéraire » ouvre Google Maps depuis ta position, avec le numéro de sortie de station à prendre. « Tracer à pied ici » dessine le trajet piéton sur cette carte.</li>' +
+    '<li><b>Étages.</b> Le 1F japonais est le rez-de-chaussée. 2F = 1er étage français, 9F = 8e. B1 = premier sous-sol.</li>' +
+    '<li><b>Immeuble.</b> Beaucoup de restos sont en étage ou en sous-sol d\u2019immeubles étroits, sans vitrine sur rue. Repère le nom de l\u2019immeuble, puis la colonne d\u2019enseignes ou le panneau près de l\u2019ascenseur.</li>' +
+    '<li><b>Nom en japonais.</b> L\u2019enseigne est souvent en japonais seulement : compare avec les photos de la fiche Google Maps.</li>' +
+    '<li><b>Adresse.</b> Les trois chiffres (5-14-14) désignent le quartier numéroté, le bloc et l\u2019immeuble, pas un numéro dans une rue.</li></ol>' +
+    '<p class="gd">Étage et immeuble viennent de l\u2019adresse de chaque resto. Quand l\u2019adresse ne les donne pas, c\u2019est indiqué « étage à vérifier » ou « sur rue ».</p></section>' +
+    '<div class="foot"><p>Getto Tanimachi (l\u2019omelette) est à Osaka, pas à Tokyo : il n\u2019est pas sur cette carte. Ukai Toriyama est à Hachioji, à environ 40 km à l\u2019ouest.</p><p>Notes et prix : ceux du guide. Localisation des adresses : Google Maps. Fond de carte : OpenStreetMap et CARTO. Trajet piéton : OSRM (routing.openstreetmap.de). Ta position reste dans ton navigateur, elle n\u2019est envoyée qu\u2019au service de trajet quand tu traces un trajet à pied.</p></div>';
+  list.innerHTML = h; markList();
+}
+chips.addEventListener('click', e => {
+  if (e.target.closest('#near')) { nearMode = !nearMode; if (nearMode && !me) locate(); renderChips(); renderList(); list.scrollTop = 0; return; }
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  filter = b.dataset.c === filter ? 'all' : b.dataset.c;
+  if (selected && filter !== 'all' && selected.c !== filter) deselect();
+  renderChips(); renderList(); refreshMarkers(); list.scrollTop = 0; fitAll();
+});
+list.addEventListener('click', e => { const r = e.target.closest('.row'); if (r) select(P[+r.dataset.i], 'list'); });
+
+// ---------- Boutons ----------
+$('loc').onclick = locate;
+$('zall').onclick = fitAll;
+$('zbig').onclick = e => { const on = app.classList.toggle('big'); e.currentTarget.setAttribute('aria-pressed', String(on)); };
+$('lay').onclick = () => { map.removeLayer(layers[li]); li = 1 - li; layers[li].addTo(map); };
+const JUMPS = { ginza:[[35.6640, 139.7575], [35.6765, 139.7725]], azabu:[[35.6525, 139.7285], [35.6675, 139.7465]] };
+document.querySelector('.jump').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (b) map.flyToBounds(JUMPS[b.dataset.jump], {duration:0.5}); });
+new ResizeObserver(() => map.invalidateSize()).observe(mapEl);
+
+$('count').textContent = P.length + ' adresses';
+renderChips(); renderList(); refreshMarkers();
+})();
+</script>
+</body>
+</html>
